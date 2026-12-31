@@ -109,6 +109,106 @@
             }
         }
 
+        class FormulaError extends Error {}
+
+        function calculate(source){
+            const tokens = source.match(/\d+\.?\d*|\.\d+|\S/g) ?? [];
+
+            let i = 0;
+
+            function take(token){
+                if(tokens[i] !== token){
+                    return false;
+                }
+
+                i+= 1;
+                return true;
+            }
+
+            function factor(){
+                if(take("-")){
+                    return -factor();
+                }
+                if(take("+")){
+                    return factor();
+                }
+                if(take("(")){
+                    const value = expression();
+                    if(!take(")")){
+                        throw new FormulaError("#ERROR!");
+                    }
+                    return value;
+                }
+
+                const value = Number(tokens[i++]);
+                if(Number.isNaN(value)){
+                    throw new FormulaError("#ERROR!");
+                }
+
+                return value;
+            }
+
+            function term(){
+                let value = factor();
+                while(true){
+                    if(take("*")){
+                        value *= factor();
+                    }
+                    else if(take("/")){
+                        const divisor = factor();
+                        if(divisor === 0){
+                            throw new FormulaError("#DIV/0!");
+                        }
+                        value /= divisor;
+                    }
+                    else{
+                        return value;
+                    }
+                }
+            }
+
+            function expression(){
+                let value = term();
+                while(true){
+                    if(take("+")){
+                        value += term();
+                    }
+                    else if(take("-")){
+                        value -= term();
+                    }
+                    else{
+                        return value;
+                    }
+                }
+            }
+
+            const result = expression();
+            if(i !== tokens.length){
+                throw new FormulaError("#ERROR!");
+            }
+            if(!Number.isFinite(result)){
+                throw new FormulaError("#NUM!");
+            }
+            
+            return result;
+        }
+
+        function displayValue(raw){
+            if(!raw.startsWith("=")){
+                return raw;
+            }
+
+            try{
+                return String(calculate(raw.slice(1)));
+            }
+            catch(error){
+                if(error instanceof FormulaError){
+                    return error.message;
+                }
+                throw error;
+            }
+        }
+
         function finishEdit(cell, save){
             if(save && editing){
                 const raw = cell.textContent;
@@ -122,7 +222,7 @@
 
             editing = false;
             cell.classList.remove("editing");
-            cell.textContent = cell.dataset.raw ?? "";
+            cell.textContent = displayValue(cell.dataset.raw ?? "");
         }
 
         function selectCell(cell){
