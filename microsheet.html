@@ -12,6 +12,7 @@
             font-family: system-ui, sans-serif;
             font-size: 14px;
             color: #252525;
+            padding-bottom: 40px;
         }
 
         table{
@@ -25,6 +26,7 @@
             height: 26px;
             padding: 2px 6px;
             white-space: nowrap;
+            font-variant-numeric: tabular-nums;
         }
 
         tr:first-child td, td:first-child{
@@ -70,20 +72,44 @@
             caret-color: auto;
             outline-color: #2878d0;
         }
+
+        td.selected{
+            background: #dcf0e8;
+        }
+
+        #summary{
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 36px;
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            background: #f4f5f6;
+            border-top: 1px solid #ccc;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+            white-space: pre;
+            z-index: 10;
+        }
     </style>
 </head>
 
 <body>
-    <table id = "sheet">
+    <table id = "sheet"></table>
 
-    </table>
+    <div id = "summary"></div>
 
     <script>
         const ROWS = 100;
         const COLS = 26;
         const sheet = document.getElementById("sheet");
+        const summary = document.getElementById("summary");
 
         let editing = false;
+        let dragStart = null;
 
         for(let y = 0; y <= ROWS; y++){
             const row = sheet.insertRow();
@@ -345,12 +371,66 @@
             }
         }
 
+        function clearRange(){
+            for(const cell of sheet.querySelectorAll(".selected")){
+                cell.classList.remove("selected");
+            }
+            summary.textContent = "";
+        }
+
+        function showRange(a, b){
+            clearRange();
+            if(a === b){
+                return;
+            }
+
+            const x1 = a.cellIndex;
+            const x2 = b.cellIndex;
+            const y1 = a.parentNode.rowIndex;
+            const y2 = b.parentNode.rowIndex;
+
+            const values = [];
+            let error = "";
+
+            for(let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++){
+                for(let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++){
+                    const cell = sheet.rows[y].cells[x];
+                    cell.classList.add("selected");
+                    
+                    const text = cell.textContent.trim();
+                    if(!text){
+                        continue;
+                    }
+
+                    const n = Number(text);
+                    if(Number.isFinite(n)){
+                        values.push(n);
+                    }
+                    else if(cell.dataset.raw?.startsWith("=")){
+                        error ||= text;
+                    }
+                }
+            }
+
+            if(error || !values.length){
+                summary.textContent = error || "数値なし";
+                return;
+            }
+
+            const sum = values.reduce((a, b) => a + b, 0);
+            summary.textContent = 
+                `SUM ${sum} AVG ${sum / values.length} ` +
+                `MIN ${Math.min(...values)} MAX ${Math.max(...values)} N ${values.length}`;
+        }
+
         function selectCell(cell){
+            clearRange();
             finishEdit(cell, false);
             window.getSelection().selectAllChildren(cell);
         }
 
         function editCell(cell){
+            clearRange();
             if(!editing){
                 cell.textContent = cell.dataset.raw ?? "";
             }
@@ -384,6 +464,7 @@
         })
 
         sheet.addEventListener("focusout", e => {
+            clearRange();
             finishEdit(e.target, true);
         })
 
@@ -403,6 +484,25 @@
             else{
                 cell.focus();
             }
+
+            dragStart = cell;
+        })
+
+        sheet.addEventListener("mouseover", e => {
+            if(!dragStart || !(e.buttons & 1)){
+                return;
+            }
+            if(e.target.isContentEditable){
+                showRange(dragStart, e.target);
+            }
+        })
+
+        window.addEventListener("mouseup", () => {
+            dragStart = null;
+        })
+
+        window.addEventListener("blur", () => {
+            dragStart = null;
         })
 
         sheet.addEventListener("dblclick", e => {
@@ -415,6 +515,7 @@
         })
 
         sheet.addEventListener("input", e => {
+            clearRange();
             editing = true;
             e.target.classList.add("editing");
         })
