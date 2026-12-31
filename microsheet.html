@@ -56,6 +56,20 @@
         tr:first-child td:first-child{
             z-index: 3;
         }
+
+        td:focus{
+            caret-color: transparent;
+        }
+
+        td:focus::selection{
+            background: #a5d6d5;
+            color: black;
+        }
+
+        td.editing:focus{
+            caret-color: auto;
+            outline-color: #2878d0;
+        }
     </style>
 </head>
 
@@ -67,8 +81,10 @@
     <script>
         const ROWS = 100;
         const COLS = 26;
-
         const sheet = document.getElementById("sheet");
+
+        let editing = false;
+        let originValue = "";
 
         for(let y = 0; y <= ROWS; y++){
             const row = sheet.insertRow();
@@ -93,6 +109,134 @@
                 cell.contentEditable = "plaintext-only";
             }
         }
+
+        function selectCell(cell){
+            editing = false;
+            originValue = cell.textContent;
+            window.getSelection().selectAllChildren(cell);
+        }
+
+        function editCell(cell){
+            editing = true;
+            cell.classList.add("editing");
+            const selection = window.getSelection();
+            selection.selectAllChildren(cell);
+            selection.collapseToEnd();
+        }
+
+        function moveCell(cell, dx, dy){
+            const x = cell.cellIndex + dx;
+            const y = cell.parentNode.rowIndex + dy;
+
+            if(x < 1 || x > COLS || y < 1 || y > ROWS){
+                selectCell(cell);
+                return;
+            }
+
+            sheet.rows[y].cells[x].focus();
+        }
+
+        sheet.addEventListener("focusin", e => {
+            const cell = e.target;
+            if(!cell.isContentEditable){
+                return;
+            }
+
+            selectCell(cell);
+        })
+
+        sheet.addEventListener("focusout", e => {
+            e.target.classList.remove("editing");
+            editing = false;
+        })
+
+        sheet.addEventListener("mousedown", e => {
+            const cell = e.target;
+            if(e.button !== 0 || !cell.isContentEditable){
+                return;
+            }
+            if(cell === document.activeElement && editing){
+                return;
+            }
+
+            e.preventDefault();
+            if(cell === document.activeElement){
+                selectCell(cell);
+            }
+            else{
+                cell.focus();
+            }
+        })
+
+        sheet.addEventListener("dblclick", e => {
+            const cell = e.target;
+            if(!cell.isContentEditable){
+                return;
+            }
+
+            editCell(cell);
+        })
+
+        sheet.addEventListener("input", e => {
+            editing = true;
+            e.target.classList.add("editing");
+        })
+
+        sheet.addEventListener("keydown", e => {
+            const cell = e.target;
+            const key = e.key;
+
+            if(!cell.isContentEditable){
+                return;
+            }
+            if(e.isComposing || e.keyCode === 229){
+                return;
+            }
+
+            const direction = e.shiftKey ? -1 : 1;
+
+            if(key === "Enter"){
+                e.preventDefault();
+                moveCell(cell, 0, direction);
+                return;
+            }
+            if(key === "Tab"){
+                e.preventDefault();
+                moveCell(cell, direction, 0);
+                return;
+            }
+            if(key === "Escape"){
+                e.preventDefault();
+                cell.textContent = originValue;
+                selectCell(cell);
+                return;
+            }
+
+            if(editing){
+                return;
+            }
+
+            if(key === "F2"){
+                e.preventDefault();
+                editCell(cell);
+                return;
+            }
+            if(key === "Delete" || key === "Backspace"){
+                e.preventDefault();
+                cell.textContent = "";
+                selectCell(cell);
+                return;
+            }
+
+            const arrows = {
+                ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]
+            };
+
+            if(arrows[key]){
+                e.preventDefault();
+                moveCell(cell, ...arrows[key]);
+            }
+        })
 
         sheet.rows[1].cells[1].focus({ preventScroll: true });
     </script>
