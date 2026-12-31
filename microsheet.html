@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang = "ja">
+
+<head>
+    <meta charset = "UTF-8">
+    <meta name = "viewport" content = "width=device-width, initial-scale=1">
+    <title>MicroSheet</title>
+
+    <style>
+        body{
+            margin: 0;
+            font-family: system-ui, sans-serif;
+            font-size: 14px;
+            color: #252525;
+        }
+
+        table{
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        td{
+            border: 1px solid #ddd;
+            min-width: 96px;
+            height: 26px;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+
+        tr:first-child td, td:first-child{
+            background: #f4f5f6;
+            text-align: center;
+            color: #666;
+            user-select: none;
+            font-size: 12px;
+        }
+
+        td:first-child{
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            min-width: 36px;
+        }
+
+        td:focus{
+            outline: 2px solid #16765c;
+            outline-offset: -2px;
+        }
+
+        tr:first-child td{
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        tr:first-child td:first-child{
+            z-index: 3;
+        }
+    </style>
+</head>
+
+<body>
+    <table id = "sheet">
+
+    </table>
+
+    <script>
+        const ROWS = 100;
+        const COLS = 26;
+
+        const sheet = document.getElementById("sheet");
+
+        for(let y = 0; y <= ROWS; y++){
+            const row = sheet.insertRow();
+            
+            for(let x = 0; x <= COLS; x++){
+                const cell = row.insertCell();
+                
+                if(y === 0 && x === 0){
+                    continue;
+                }
+
+                if(y === 0){
+                    cell.textContent = String.fromCharCode(64 + x);
+                    continue;
+                }
+
+                if(x === 0){
+                    cell.textContent = y;
+                    continue;
+                }
+
+                cell.contentEditable = "plaintext-only";
+            }
+        }
+
+        sheet.rows[1].cells[1].focus({ preventScroll: true });
+    </script>
+</body>
+
+</html>
