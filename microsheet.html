@@ -111,17 +111,24 @@
 
         class FormulaError extends Error {}
 
-        function readCell(ref, cache){
+        function position(ref){
             if(!/^[A-Z][1-9]\d*$/.test(ref)){
                 throw new FormulaError("#REF!");
             }
 
             const x = ref.charCodeAt(0) - 64;
             const y = Number(ref.slice(1));
-            const cell = sheet.rows[y]?.cells[x];
-            if(!cell){
+
+            if(x > COLS || y > ROWS){
                 throw new FormulaError("#REF!");
             }
+
+            return [x, y];
+        }
+
+        function readCell(ref, cache){
+            const [x, y] = position(ref);
+            const cell = sheet.rows[y].cells[x];
 
             if(cache.has(ref)){
                 const value = cache.get(ref);
@@ -152,8 +159,46 @@
             }
         }
 
+        function aggregate(name, start, end, cache){
+            const [x1, y1] = position(start);
+            const [x2, y2] = position(end);
+            const values = [];
+
+            for(let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++){
+                for(let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++){
+                    const raw = sheet.rows[y].cells[x].dataset.raw ?? "";
+                    if(!raw.trim()){
+                        continue;
+                    }
+                    if(!raw.startsWith("=") && !Number.isFinite(Number(raw))){
+                        continue;
+                    }
+
+                    const ref = String.fromCharCode(64 + x) + y;
+                    values.push(readCell(ref, cache));
+                }
+            }
+
+            if(!values.length){
+                if(name === "AVERAGE"){
+                    throw new FormulaError("#DIV/0!");
+                }
+                return 0;
+            }
+            if(name === "MIN"){
+                return Math.min(...values);
+            }
+            if(name === "MAX"){
+                return Math.max(...values);
+            }
+
+            const total = values.reduce((a, b) => a + b, 0);
+
+            return name === "SUM" ? total : total / values.length;
+        }
+
         function calculate(source, cache = new Map()){
-            const tokens = source.match(/[A-Z]+\d+|\d+\.?\d*|\.\d+|\S/gi) ?? [];
+            const tokens = source.toUpperCase().match(/[A-Z]+\d*|\d+\.?\d*|\.\d+|\S/g) ?? [];
 
             let i = 0;
 
@@ -182,8 +227,22 @@
                 }
 
                 const token = tokens[i++];
-                if(/^[A-Z]+\d+$/i.test(token)){
-                    return readCell(token.toUpperCase(), cache);
+                if(/^[A-Z]+\d+$/.test(token)){
+                    return readCell(token, cache);
+                }
+                if(["SUM", "AVERAGE", "MIN", "MAX"].includes(token)){
+                    if(!take("(")){
+                        throw new FormulaError("#ERROR!");
+                    }
+
+                    const start = tokens[i++];
+                    const end = take(":") ? tokens[i++] : start;
+                    
+                    if(!take(")")){
+                        throw new FormulaError("#ERROR!");
+                    }
+
+                    return aggregate(token, start, end, cache);
                 }
 
                 const value = Number(token);
