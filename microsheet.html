@@ -84,7 +84,6 @@
         const sheet = document.getElementById("sheet");
 
         let editing = false;
-        let originValue = "";
 
         for(let y = 0; y <= ROWS; y++){
             const row = sheet.insertRow();
@@ -110,13 +109,31 @@
             }
         }
 
-        function selectCell(cell){
+        function finishEdit(cell, save){
+            if(save && editing){
+                const raw = cell.textContent;
+                if(raw === ""){
+                    delete cell.dataset.raw;
+                }
+                else{
+                    cell.dataset.raw = raw;
+                }
+            }
+
             editing = false;
-            originValue = cell.textContent;
+            cell.classList.remove("editing");
+            cell.textContent = cell.dataset.raw ?? "";
+        }
+
+        function selectCell(cell){
+            finishEdit(cell, false);
             window.getSelection().selectAllChildren(cell);
         }
 
         function editCell(cell){
+            if(!editing){
+                cell.textContent = cell.dataset.raw ?? "";
+            }
             editing = true;
             cell.classList.add("editing");
             const selection = window.getSelection();
@@ -129,6 +146,7 @@
             const y = cell.parentNode.rowIndex + dy;
 
             if(x < 1 || x > COLS || y < 1 || y > ROWS){
+                finishEdit(cell, true);
                 selectCell(cell);
                 return;
             }
@@ -146,8 +164,7 @@
         })
 
         sheet.addEventListener("focusout", e => {
-            e.target.classList.remove("editing");
-            editing = false;
+            finishEdit(e.target, true);
         })
 
         sheet.addEventListener("mousedown", e => {
@@ -207,7 +224,6 @@
             }
             if(key === "Escape"){
                 e.preventDefault();
-                cell.textContent = originValue;
                 selectCell(cell);
                 return;
             }
@@ -223,7 +239,7 @@
             }
             if(key === "Delete" || key === "Backspace"){
                 e.preventDefault();
-                cell.textContent = "";
+                delete cell.dataset.raw;
                 selectCell(cell);
                 return;
             }
