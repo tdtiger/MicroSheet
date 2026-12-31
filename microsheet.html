@@ -111,8 +111,49 @@
 
         class FormulaError extends Error {}
 
-        function calculate(source){
-            const tokens = source.match(/\d+\.?\d*|\.\d+|\S/g) ?? [];
+        function readCell(ref, cache){
+            if(!/^[A-Z][1-9]\d*$/.test(ref)){
+                throw new FormulaError("#REF!");
+            }
+
+            const x = ref.charCodeAt(0) - 64;
+            const y = Number(ref.slice(1));
+            const cell = sheet.rows[y]?.cells[x];
+            if(!cell){
+                throw new FormulaError("#REF!");
+            }
+
+            if(cache.has(ref)){
+                const value = cache.get(ref);
+                if(value === null){
+                    throw new FormulaError("#CYCLE!");
+                }
+                return value;
+            }
+
+            const raw = cell.dataset.raw ?? "";
+            cache.set(ref, null);
+
+            try{
+                const value = raw.startsWith("=")
+                    ? calculate(raw.slice(1), cache)
+                    : Number(raw);
+
+                if(!Number.isFinite(value)){
+                    throw new FormulaError("#VALUE!");
+                }
+                cache.set(ref, value);
+
+                return value;
+            }
+            catch(error){
+                cache.delete(ref);
+                throw error;
+            }
+        }
+
+        function calculate(source, cache = new Map()){
+            const tokens = source.match(/[A-Z]+\d+|\d+\.?\d*|\.\d+|\S/gi) ?? [];
 
             let i = 0;
 
@@ -140,7 +181,12 @@
                     return value;
                 }
 
-                const value = Number(tokens[i++]);
+                const token = tokens[i++];
+                if(/^[A-Z]+\d+$/i.test(token)){
+                    return readCell(token.toUpperCase(), cache);
+                }
+
+                const value = Number(token);
                 if(Number.isNaN(value)){
                     throw new FormulaError("#ERROR!");
                 }
@@ -193,13 +239,13 @@
             return result;
         }
 
-        function displayValue(raw){
+        function displayValue(raw, cache){
             if(!raw.startsWith("=")){
                 return raw;
             }
 
             try{
-                return String(calculate(raw.slice(1)));
+                return String(calculate(raw.slice(1), cache));
             }
             catch(error){
                 if(error instanceof FormulaError){
@@ -209,8 +255,18 @@
             }
         }
 
+        function refreshFormulas(){
+            const cache = new Map();
+            const formulas = sheet.querySelectorAll('td[data-raw^="="]');
+            for(const cell of formulas){
+                cell.textContent = displayValue(cell.dataset.raw, cache);
+            }
+        }
+
         function finishEdit(cell, save){
-            if(save && editing){
+            const commit = save && editing;
+            
+            if(commit){
                 const raw = cell.textContent;
                 if(raw === ""){
                     delete cell.dataset.raw;
@@ -222,7 +278,12 @@
 
             editing = false;
             cell.classList.remove("editing");
-            cell.textContent = displayValue(cell.dataset.raw ?? "");
+            if(commit){
+                refreshFormulas();
+            }
+            else{
+                cell.textContent = displayValue(cell.dataset.raw ?? "");
+            }
         }
 
         function selectCell(cell){
@@ -341,6 +402,7 @@
                 e.preventDefault();
                 delete cell.dataset.raw;
                 selectCell(cell);
+                refreshFormulas();
                 return;
             }
 
