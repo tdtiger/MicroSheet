@@ -129,6 +129,7 @@
         const sheet = document.getElementById("sheet");
         const summary = document.getElementById("summary");
         const filePage = document.documentElement.cloneNode(true);
+        const sheetType = "application/x-microsheet";
 
         let editing = false;
         let dragStart = null;
@@ -177,6 +178,24 @@
             }
 
             return [x, y];
+        }
+
+        function shiftFormula(raw, dx, dy){
+            if(!raw.startsWith("=")){
+                return raw;
+            }
+
+            return raw.replace(/\b[A-Z][1-9]\d*\b/gi, ref => {
+                const [x, y] = position(ref.toUpperCase());
+                const col = x + dx;
+                const row = y + dy;
+
+                if(col < 1 || col > COLS || row < 1 || row > ROWS){
+                    throw new FormulaError("#REF!");
+                }
+
+                return String.fromCharCode(64 + col) + row;
+            });
         }
 
         function readCell(ref, cache){
@@ -645,6 +664,103 @@
                 e.preventDefault();
                 moveCell(cell, ...arrows[key]);
             }
+        })
+
+        sheet.addEventListener("copy", e => {
+            if(editing || !e.target.isContentEditable){
+                return;
+            }
+            e.preventDefault();
+
+            const selected = sheet.querySelectorAll(".selected");
+            const first = selected[0] ?? e.target;
+            const last = selected[selected.length - 1] ?? first;
+            const x = first.cellIndex;
+            const y = first.parentNode.rowIndex;
+            const rows = [];
+            const lines = [];
+
+            for(let r = y; r <= last.parentNode.rowIndex; r++){
+                const raw = [];
+                const text = [];
+                
+                for(let c = x; c <= last.cellIndex; c++){
+                    const cell = sheet.rows[r].cells[c];
+                    raw.push(cell.dataset.raw ?? "");
+                    text.push(cell.textContent);
+                }
+
+                rows.push(raw);
+                lines.push(text.join("\t"));
+            }
+
+            e.clipboardData.setData("text/plain", lines.join("\n"));
+            e.clipboardData.setData(sheetType, JSON.stringify({ x, y, rows }));
+        })
+
+        sheet.addEventListener("paste", e => {
+            if(editing || !e.target.isContentEditable){
+                return;
+            }
+            e.preventDefault();
+
+            const first = sheet.querySelector(".selected") ?? e.target;
+            const x = first.cellIndex;
+            const y = first.parentNode.rowIndex;
+            const data = e.clipboardData;
+            const internal = data.getData(sheetType);
+
+            let rows;
+
+            if(internal){
+                try{
+                    const src = JSON.parse(internal);
+                    if(!Number.isInteger(src.x) || !Number.isInteger(src.y)){
+                        return;
+                    }
+
+                    rows = src.rows.map(row =>
+                        row.map(raw => shiftFormula(raw, x - src.x, y - src.y))
+                    );
+                }
+                catch(error){
+                    summary.textContent = "貼り付けエラー" + error.message;
+                    return;
+                }
+            }
+            else{
+                const text = data.getData("text/plain");
+                if(!text){
+                    return;
+                }
+
+                rows = text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map(line => line.split("\t"));
+            }
+
+            if(!rows.length || rows.some(row => !row.length)){
+                return;
+            }
+            if(y + rows.length - 1 > ROWS || rows.some(row => x + row.length - 1 > COLS)){
+                summary.textContent = "貼り付け先が表の範囲を超えます";
+                return;
+            }
+
+            rows.forEach((row, r) => {
+                row.forEach((raw, c) => {
+                    const cell = sheet.rows[y + r].cells[x + c];
+                    if(raw === ""){
+                        delete cell.dataset.raw;
+                    }
+                    else{
+                        cell.dataset.raw = raw;
+                    }
+                    cell.textContent = raw;
+                });
+            });
+
+            refreshFormulas();
+            first.focus();
+            selectCell(first);
         })
 
         const saveButton = document.getElementById("save");
