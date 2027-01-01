@@ -1,0 +1,32 @@
+# Node.js dependencies
+node_modules/
+
+# Build output
+microsheet.min.html
+dist/
+
+# npm logs
+npm-debug.log*
+
+# macOS
+.DS_Store
+.AppleDouble
+._*
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Editor settings
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+
+# Local environment
+.env
+.env.*
+!.env.example
